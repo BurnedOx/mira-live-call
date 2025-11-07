@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Calling Test - Live Call Support System</title>
+    <script src="https://cdn.socket.io/4.5.0/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #2c3e50, #34495e);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            padding: 30px;
+        }
+        
+        .panel {
+            background: white;
+            border-radius: 10px;
+            padding: 25px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.08);
+        }
+        
+        .panel h2 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            font-size: 1.5em;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        
+        .controls {
+            display: grid;
+            gap: 15px;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        label {
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        
+        select, input, button {
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+        
+        select:focus, input:focus {
+            outline: none;
+            border-color: #3498db;
+            box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+        }
+        
+        button {
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(52, 152, 219, 0.3);
+        }
+        
+        button:disabled {
+            background: #bdc3c7;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .btn-danger {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+        }
+        
+        .btn-success {
+            background: linear-gradient(135deg, #27ae60, #229954);
+        }
+        
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        
+        .status-connected {
+            background: #d5f5e3;
+            color: #27ae60;
+        }
+        
+        .status-disconnected {
+            background: #fadbd8;
+            color: #e74c3c;
+        }
+        
+        .status-in-call {
+            background: #d6eaf8;
+            color: #3498db;
+        }
+        
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        
+        .connected .status-dot {
+            background: #27ae60;
+        }
+        
+        .disconnected .status-dot {
+            background: #e74c3c;
+        }
+        
+        .in-call .status-dot {
+            background: #3498db;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .audio-visualization {
+            background: #2c3e50;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 20px;
+        }
+        
+        .visualization-title {
+            color: white;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+        
+        canvas {
+            width: 100%;
+            height: 100px;
+            background: #34495e;
+            border-radius: 5px;
+        }
+        
+        .logs {
+            background: #2c3e50;
+            color: white;
+            border-radius: 8px;
+            padding: 15px;
+            height: 300px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+        
+        .log-entry {
+            margin-bottom: 8px;
+            padding: 5px;
+            border-radius: 3px;
+        }
+        
+        .log-info {
+            background: rgba(52, 152, 219, 0.2);
+            border-left: 3px solid #3498db;
+        }
+        
+        .log-error {
+            background: rgba(231, 76, 60, 0.2);
+            border-left: 3px solid #e74c3c;
+        }
+        
+        .log-success {
+            background: rgba(39, 174, 96, 0.2);
+            border-left: 3px solid #27ae60;
+        }
+        
+        .log-warning {
+            background: rgba(243, 156, 18, 0.2);
+            border-left: 3px solid #f39c12;
+        }
+        
+        .agent-list {
+            display: grid;
+            gap: 10px;
+        }
+        
+        .agent-card {
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .agent-card:hover {
+            border-color: #3498db;
+            transform: translateY(-2px);
+        }
+        
+        .agent-card.selected {
+            border-color: #27ae60;
+            background: #d5f5e3;
+        }
+        
+        .agent-name {
+            font-weight: 600;
+            font-size: 1.1em;
+            margin-bottom: 5px;
+        }
+        
+        .agent-details {
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .call-info {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+        }
+        
+        .call-info h3 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+        
+        .call-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        
+        .stat {
+            text-align: center;
+            padding: 10px;
+            background: white;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .stat-value {
+            font-size: 1.5em;
+            font-weight: 600;
+            color: #3498db;
+        }
+        
+        .stat-label {
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+                padding: 15px;
+            }
+            
+            .header h1 {
+                font-size: 2em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Voice Calling Test Interface</h1>
+            <p>Live Call Support System - Real-time AI Voice Calling</p>
+        </div>
+        
+        <div class="main-content">
+            <!-- Left Panel: Controls and Status -->
+            <div class="panel">
+                <h2>Connection & Controls</h2>
+                
+                <div class="status-indicator status-disconnected" id="statusIndicator">
+                    <div class="status-dot"></div>
+                    <span id="statusText">Disconnected</span>
+                </div>
+                
+                <div class="controls">
+                    <div class="control-group">
+                        <label for="serverUrl">Server URL:</label>
+                        <input type="text" id="serverUrl" value="http://localhost:8000" placeholder="WebSocket server URL">
+                    </div>
+                    
+                    <div class="control-group">
+                        <label for="languageSelect">Language:</label>
+                        <select id="languageSelect">
+                            <option value="en">English</option>
+                            <option value="es">Spanish</option>
+                            <option value="fr">French</option>
+                            <option value="de">German</option>
+                            <option value="it">Italian</option>
+                            <option value="pt">Portuguese</option>
+                            <option value="ja">Japanese</option>
+                            <option value="ko">Korean</option>
+                            <option value="zh">Chinese</option>
+                        </select>
+                    </div>
+                    
+                    <button id="connectBtn" onclick="connect()">Connect to Server</button>
+                    <button id="disconnectBtn" onclick="disconnect()" disabled>Disconnect</button>
+                    
+                    <div class="control-group">
+                        <label>Select Agent:</label>
+                        <div class="agent-list" id="agentList">
+                            <!-- Agent cards will be populated by JavaScript -->
+                        </div>
+                    </div>
+                    
+                    <button id="startCallBtn" onclick="startCall()" disabled>Start Call</button>
+                    <button id="endCallBtn" onclick="endCall()" disabled class="btn-danger">End Call</button>
+                    
+                    <div class="call-info" id="callInfo" style="display: none;">
+                        <h3>Active Call Information</h3>
+                        <div class="call-stats">
+                            <div class="stat">
+                                <div class="stat-value" id="callDuration">0s</div>
+                                <div class="stat-label">Duration</div>
+                            </div>
+                            <div class="stat">
+                                <div class="stat-value" id="audioChunks">0</div>
+                                <div class="stat-label">Audio Chunks</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Right Panel: Audio Visualization and Logs -->
+            <div class="panel">
+                <h2>Audio Visualization</h2>
+                
+                <div class="audio-visualization">
+                    <div class="visualization-title">Input Audio (Microphone)</div>
+                    <canvas id="inputCanvas"></canvas>
+                </div>
+                
+                <div class="audio-visualization">
+                    <div class="visualization-title">Output Audio (Response)</div>
+                    <canvas id="outputCanvas"></canvas>
+                </div>
+                
+                <div style="margin-top: 20px;">
+                    <h3>Audio Controls</h3>
+                    <div class="controls">
+                        <button id="muteBtn" onclick="toggleMute()" disabled>Mute Microphone</button>
+                        <button id="playbackBtn" onclick="togglePlayback()" disabled>Mute Playback</button>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 20px;">
+                    <h3>Event Logs</h3>
+                    <div class="logs" id="logContainer">
+                        <div class="log-entry log-info">Welcome to Voice Calling Test Interface</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let socket = null;
+        let audioContext = null;
+        let microphone = null;
+        let audioProcessor = null;
+        let isConnected = false;
+        let isInCall = false;
+        let selectedAgentId = null;
+        let currentCallId = null;
+        let callStartTime = null;
+        let audioChunksSent = 0;
+        let isMuted = false;
+        let isPlaybackMuted = false;
+        
+        // Mock agent data - will be replaced with real API call
+        const agents = [
+            { id: 'agent-1', name: 'Customer Support Agent', language: 'en', personality: 'Professional and helpful' },
+            { id: 'agent-2', name: 'Sales Assistant', language: 'en', personality: 'Friendly and persuasive' },
+            { id: 'agent-3', name: 'Technical Support', language: 'en', personality: 'Technical and precise' },
+            { id: 'agent-4', name: 'Multilingual Agent', language: 'es', personality: 'Bilingual and adaptable' }
+        ];
+        
+        // Initialize the interface
+        function initialize() {
+            populateAgentList();
+            setupAudioVisualization();
+            log('Interface initialized', 'info');
+        }
+        
+        // Populate agent list
+        function populateAgentList() {
+            const agentList = document.getElementById('agentList');
+            agentList.innerHTML = '';
+            
+            agents.forEach(agent => {
+                const agentCard = document.createElement('div');
+                agentCard.className = 'agent-card';
+                agentCard.setAttribute('data-agent-id', agent.id);
+                agentCard.innerHTML = `
+                    <div class="agent-name">${agent.name}</div>
+                    <div class="agent-details">Language: ${agent.language} | ${agent.personality}</div>
+                `;
+                agentCard.onclick = () => selectAgent(agent.id);
+                agentList.appendChild(agentCard);
+            });
+        }
+        
+        // Select an agent
+        function selectAgent(agentId) {
+            selectedAgentId = agentId;
+            
+            // Update UI
+            document.querySelectorAll('.agent-card').forEach(card => {
+                card.classList.remove('selected');
+            });
+            
+            const selectedCard = document.querySelector(`[data-agent-id="${agentId}"]`);
+            if (selectedCard) {
+                selectedCard.classList.add('selected');
+            }
+            
+            document.getElementById('startCallBtn').disabled = false;
+            
+            const agent = agents.find(a => a.id === agentId);
+            if (agent) {
+                log(`Selected agent: ${agent.name}`, 'success');
+            }
+        }
+        
+        // Connect to WebSocket server
+        function connect() {
+            const serverUrl = document.getElementById('serverUrl').value;
+            
+            try {
+                socket = io(serverUrl, {
+                    path: '/ws/socket.io'
+                });
+                
+                // Fetch real agents from API
+                fetchAgents();
+                
+                socket.on('connect', () => {
+                    isConnected = true;
+                    updateStatus('connected', 'Connected to server');
+                    document.getElementById('connectBtn').disabled = true;
+                    document.getElementById('disconnectBtn').disabled = false;
+                    document.getElementById('startCallBtn').disabled = !selectedAgentId;
+                    log('WebSocket connection established', 'success');
+                });
+                
+                socket.on('disconnect', () => {
+                    isConnected = false;
+                    updateStatus('disconnected', 'Disconnected from server');
+                    resetCallState();
+                    log('WebSocket connection lost', 'warning');
+                });
+                
+                socket.on('connection_ack', (data) => {
+                    log('Connection acknowledged by server', 'info');
+                });
+                
+                socket.on('call_started', (data) => {
+                    currentCallId = data.call_id;
+                    callStartTime = Date.now();
+                    isInCall = true;
+                    updateStatus('in-call', `In call with ${data.agent_id}`);
+                    document.getElementById('startCallBtn').disabled = true;
+                    document.getElementById('endCallBtn').disabled = false;
+                    document.getElementById('muteBtn').disabled = false;
+                    document.getElementById('playbackBtn').disabled = false;
+                    document.getElementById('callInfo').style.display = 'block';
+                    startAudioCapture();
+                    log(`Call started: ${data.call_id}`, 'success');
+                });
+                
+                socket.on('call_ended', (data) => {
+                    resetCallState();
+                    log(`Call ended: ${data.reason}`, 'info');
+                });
+                
+                socket.on('audio_response', (data) => {
+                    playAudioResponse(data.audio);
+                    updateOutputVisualization();
+                    log('Received audio response', 'info');
+                });
+                
+                socket.on('agent_changed', (data) => {
+                    log(`Agent changed from ${data.old_agent_id} to ${data.new_agent_id}`, 'info');
+                });
+                
+                socket.on('error', (data) => {
+                    log(`Error: ${data.message} (Code: ${data.code})`, 'error');
+                });
+                
+                socket.on('audio_ack', (data) => {
+                    audioChunksSent++;
+                    updateCallStats();
+                });
+                
+            } catch (error) {
+                log(`Connection error: ${error.message}`, 'error');
+            }
+        }
+        
+        // Disconnect from server
+        function disconnect() {
+            if (socket) {
+                if (isInCall) {
+                    endCall();
+                }
+                socket.disconnect();
+                socket = null;
+            }
+            resetCallState();
+            updateStatus('disconnected', 'Disconnected');
+            document.getElementById('connectBtn').disabled = false;
+            document.getElementById('disconnectBtn').disabled = true;
+            log('Disconnected from server', 'info');
+        }
+        
+        // Start a call
+        function startCall() {
+            if (!socket || !selectedAgentId) return;
+            
+            const language = document.getElementById('languageSelect').value;
+            
+            socket.emit('start_call', {
+                agent_id: selectedAgentId,
+                language: language
+            });
+        }
+        
+        // End the current call
+        function endCall() {
+            if (!socket || !isInCall) return;
+            
+            socket.emit('end_call', {
+                reason: 'user_ended'
+            });
+            resetCallState();
+        }
+        
+        // Reset call state
+        function resetCallState() {
+            isInCall = false;
+            currentCallId = null;
+            callStartTime = null;
+            audioChunksSent = 0;
+            stopAudioCapture();
+            
+            document.getElementById('startCallBtn').disabled = !selectedAgentId;
+            document.getElementById('endCallBtn').disabled = true;
+            document.getElementById('muteBtn').disabled = true;
+            document.getElementById('playbackBtn').disabled = true;
+            document.getElementById('callInfo').style.display = 'none';
+            updateStatus('connected', 'Connected to server');
+        }
+        
+        // Start audio capture
+        async function startAudioCapture() {
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: {
+                        sampleRate: 16000,
+                        channelCount: 1,
+                        echoCancellation: true,
+                        noiseSuppression: true
+                    } 
+                });
+                
+                microphone = audioContext.createMediaStreamSource(stream);
+                audioProcessor = audioContext.createScriptProcessor(1024, 1, 1);
+                
+                microphone.connect(audioProcessor);
+                audioProcessor.connect(audioContext.destination);
+                
+                audioProcessor.onaudioprocess = (event) => {
+                    if (!isInCall || isMuted || !socket) return;
+                    
+                    const inputData = event.inputBuffer.getChannelData(0);
+                    const audioData = float32ToInt16(inputData);
+                    
+                    try {
+                        // Send audio to server
+                        socket.emit('audio_stream', {
+                            audio: arrayBufferToBase64(audioData),
+                            timestamp: Date.now()
+                        });
+                        
+                        updateInputVisualization(inputData);
+                    } catch (error) {
+                        log(`Audio streaming error: ${error.message}`, 'error');
+                    }
+                };
+                
+                log('Audio capture started', 'success');
+                
+            } catch (error) {
+                log(`Audio capture error: ${error.message}`, 'error');
+            }
+        }
+        
+        // Stop audio capture
+        function stopAudioCapture() {
+            if (audioProcessor) {
+                audioProcessor.disconnect();
+                audioProcessor = null;
+            }
+            if (microphone) {
+                microphone.disconnect();
+                microphone = null;
+            }
+            if (audioContext) {
+                audioContext.close();
+                audioContext = null;
+            }
+        }
+        
+        // Play audio response
+        function playAudioResponse(base64Audio) {
+            if (isPlaybackMuted || !base64Audio) return;
+            
+            try {
+                const audioData = base64ToArrayBuffer(base64Audio);
+                const audioBlob = new Blob([audioData], { type: 'audio/wav' });
+                const audioUrl = URL.createObjectURL(audioBlob);
+                const audio = new Audio(audioUrl);
+                
+                audio.play().catch(error => {
+                    log(`Audio playback error: ${error.message}`, 'error');
+                });
+                
+                audio.onended = () => {
+                    URL.revokeObjectURL(audioUrl);
+                };
+                
+            } catch (error) {
+                log(`Audio response processing error: ${error.message}`, 'error');
+            }
+        }
+        
+        // Toggle microphone mute
+        function toggleMute() {
+            isMuted = !isMuted;
+            document.getElementById('muteBtn').textContent = isMuted ? 'Unmute Microphone' : 'Mute Microphone';
+            log(isMuted ? 'Microphone muted' : 'Microphone unmuted', 'info');
+        }
+        
+        // Toggle playback mute
+        function togglePlayback() {
+            isPlaybackMuted = !isPlaybackMuted;
+            document.getElementById('playbackBtn').textContent = isPlaybackMuted ? 'Unmute Playback' : 'Mute Playback';
+            log(isPlaybackMuted ? 'Playback muted' : 'Playback unmuted', 'info');
+        }
+        
+        // Fetch agents from backend API
+        async function fetchAgents() {
+            try {
+                const serverUrl = document.getElementById('serverUrl').value;
+                const response = await fetch(`${serverUrl}/api/v1/agents`);
+                
+                if (response.ok) {
+                    const agentsData = await response.json();
+                    agents.length = 0; // Clear mock data
+                    agentsData.forEach(agent => {
+                        agents.push({
+                            id: agent.agent_id || agent.id,
+                            name: agent.name,
+                            language: agent.language || 'en',
+                            personality: agent.personality_traits ? agent.personality_traits.join(', ') : 'Professional'
+                        });
+                    });
+                    populateAgentList();
+                    log(`Loaded ${agents.length} agents from server`, 'success');
+                } else {
+                    log('Failed to fetch agents from server, using mock data', 'warning');
+                }
+            } catch (error) {
+                log(`Error fetching agents: ${error.message}`, 'warning');
+                // Continue with mock data
+            }
+        }
+        
+        // Update status indicator
+        function updateStatus(status, text) {
+            const indicator = document.getElementById('statusIndicator');
+            const statusText = document.getElementById('statusText');
+            
+            indicator.className = `status-indicator status-${status}`;
+            statusText.textContent = text;
+        }
+        
+        // Update call statistics
+        function updateCallStats() {
+            if (!callStartTime) return;
+            
+            const duration = Math.floor((Date.now() - callStartTime) / 1000);
+            document.getElementById('callDuration').textContent = `${duration}s`;
+            document.getElementById('audioChunks').textContent = audioChunksSent;
+        }
+        
+        // Log messages
+        function log(message, type = 'info') {
+            const logContainer = document.getElementById('logContainer');
+            const logEntry = document.createElement('div');
+            logEntry.className = `log-entry log-${type}`;
+            logEntry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            
+            logContainer.appendChild(logEntry);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+        
+        // Audio visualization setup
+        function setupAudioVisualization() {
+            // This would be implemented with canvas drawing for audio waveforms
+            // For now, we'll just set up the canvas contexts
+            const inputCanvas = document.getElementById('inputCanvas');
+            const outputCanvas = document.getElementById('outputCanvas');
+            
+            inputCanvas.width = inputCanvas.offsetWidth;
+            inputCanvas.height = inputCanvas.offsetHeight;
+            
+            outputCanvas.width = outputCanvas.offsetWidth;
+            outputCanvas.height = outputCanvas.offsetHeight;
+        }
+        
+        // Update input visualization
+        function updateInputVisualization(audioData) {
+            const canvas = document.getElementById('inputCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#3498db';
+            
+            const step = Math.ceil(audioData.length / canvas.width);
+            for (let i = 0; i < canvas.width; i++) {
+                const dataIndex = Math.min(i * step, audioData.length - 1);
+                const value = Math.abs(audioData[dataIndex]) * canvas.height;
+                ctx.fillRect(i, (canvas.height - value) / 2, 1, value);
+            }
+        }
+        
+        // Update output visualization
+        function updateOutputVisualization() {
+            const canvas = document.getElementById('outputCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#27ae60';
+            
+            // Simulate output waveform (in real implementation, this would use actual audio data)
+            for (let i = 0; i < canvas.width; i++) {
+                const value = Math.sin(i * 0.1) * Math.random() * canvas.height / 2;
+                ctx.fillRect(i, (canvas.height - value) / 2, 1, value);
+            }
+        }
+        
+        // Utility functions
+        function float32ToInt16(float32Array) {
+            const int16Array = new Int16Array(float32Array.length);
+            for (let i = 0; i < float32Array.length; i++) {
+                int16Array[i] = Math.max(-32768, Math.min(32767, float32Array[i] * 32768));
+            }
+            return int16Array;
+        }
+        
+        function arrayBufferToBase64(buffer) {
+            let binary = '';
+            const bytes = new Uint8Array(buffer);
+            for (let i = 0; i < bytes.byteLength; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            return btoa(binary);
+        }
+        
+        function base64ToArrayBuffer(base64) {
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+        
+        // Initialize when page loads
+        window.onload = initialize;
+    </script>
+</body>
+</html>
