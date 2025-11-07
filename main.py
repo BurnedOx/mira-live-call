@@ -13,6 +13,7 @@ from src.core.config import settings, get_settings
 from src.utils.logger import setup_logging, get_logger
 from src.api.routes import router as api_router
 from src.audio.websocket_handler import websocket_manager, websocket_endpoint
+from src.audio.audio_processor import get_audio_processor, start_audio_processing, stop_audio_processing
 
 
 # Global instances
@@ -29,6 +30,13 @@ async def lifespan(app: FastAPI):
         # Initialize WebSocket handler
         await websocket_manager.initialize()
         
+        # Initialize audio processor
+        from src.audio.audio_processor import get_audio_processor, start_audio_processing
+        audio_processor = await get_audio_processor()
+        
+        # Start audio processing in background
+        processing_task = asyncio.create_task(start_audio_processing())
+        
         logger.info("All services initialized successfully")
         yield
         
@@ -40,6 +48,7 @@ async def lifespan(app: FastAPI):
         # Shutdown
         logger.info("Shutting down Live Call Support System")
         await websocket_manager.shutdown()
+        await stop_audio_processing()
 
 
 # Create FastAPI application

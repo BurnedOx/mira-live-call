@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     
     # Audio processing settings
     sample_rate: int = 16000
-    frame_duration: int = 30  # ms
+    frame_duration: int = 32  # ms (matches the 1024-byte frames being received)
     vad_aggressiveness: int = 3
     audio_buffer_size: int = 1024
     
@@ -41,6 +41,34 @@ class Settings(BaseSettings):
     # Performance settings
     max_latency_ms: int = 2000
     processing_timeout: int = 30  # seconds
+    
+    # Logging settings
+    log_level: str = Field("INFO", env="LOG_LEVEL")
+    log_json_format: bool = Field(False, env="LOG_JSON_FORMAT")
+    
+    # Model download settings
+    models_dir: str = Field("./models", env="MODELS_DIR")
+    whisper_model_dir: str = Field("./models/whisper", env="WHISPER_MODEL_DIR")
+    tts_model_dir: str = Field("./models/tts", env="TTS_MODEL_DIR")
+    
+    # Security settings
+    secret_key: str = Field("your-secret-key-here", env="SECRET_KEY")
+    jwt_algorithm: str = Field("HS256", env="JWT_ALGORITHM")
+    
+    # Monitoring settings
+    prometheus_enabled: bool = Field(True, env="PROMETHEUS_ENABLED")
+    grafana_enabled: bool = Field(False, env="GRAFANA_ENABLED")
+    
+    # Database settings
+    database_url: str = Field("postgresql://user:password@localhost:5432/live_call_support", env="DATABASE_URL")
+    
+    # Storage settings
+    upload_dir: str = Field("./uploads", env="UPLOAD_DIR")
+    max_upload_size: int = Field(10485760, env="MAX_UPLOAD_SIZE")  # 10MB
+    
+    # Rate limiting
+    rate_limit_requests: int = Field(100, env="RATE_LIMIT_REQUESTS")
+    rate_limit_period: int = Field(60, env="RATE_LIMIT_PERIOD")  # seconds
     
     class Config:
         env_file = ".env"

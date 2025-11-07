@@ -27,24 +27,24 @@ pipeline = LiveCallPipeline()
 logger = get_logger(__name__)
 
 
-@router.on_event("startup")
-async def startup_event():
-    """Initialize services on startup"""
-    try:
-        await agent_manager.initialize()
-        await pipeline.initialize()
-        logger.info("API routes initialized successfully")
-    except Exception as e:
-        logger.error(f"Failed to initialize API routes: {e}")
-        raise
+# @router.on_event("startup")
+# async def startup_event():
+#     """Initialize services on startup"""
+#     try:
+#         await agent_manager.initialize()
+#         await pipeline.initialize()
+#         logger.info("API routes initialized successfully")
+#     except Exception as e:
+#         logger.error(f"Failed to initialize API routes: {e}")
+#         raise
 
 
-@router.on_event("shutdown")
-async def shutdown_event():
-    """Cleanup on shutdown"""
-    await agent_manager.shutdown()
-    await pipeline.shutdown()
-    logger.info("API routes shutdown completed")
+# @router.on_event("shutdown")
+# async def shutdown_event():
+#     """Cleanup on shutdown"""
+#     await agent_manager.shutdown()
+#     await pipeline.shutdown()
+#     logger.info("API routes shutdown completed")
 
 
 # Agent Management Endpoints

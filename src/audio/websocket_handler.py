@@ -326,11 +326,16 @@ class WebSocketAudioManager:
     async def _publish_audio_to_redis(self, call_id: str, audio_data: bytes, timestamp: float, client_id: str):
         """Publish audio data to Redis for processing"""
         try:
+            # Get agent ID from connection state
+            connection_info = self.connection_states.get(client_id, {})
+            agent_id = connection_info.get('agent_id', 'default-agent')
+            
             message = {
                 'call_id': call_id,
                 'audio_data': base64.b64encode(audio_data).decode('utf-8'),
                 'timestamp': timestamp,
                 'client_id': client_id,
+                'agent_id': agent_id,
                 'processed_at': datetime.now().isoformat()
             }
             

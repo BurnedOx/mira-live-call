@@ -21,9 +21,11 @@ class LiveCallPipeline:
         self.logger = get_logger(__name__)
         
         # Initialize components
-        self.vad = VADProcessor(aggressiveness=settings.vad_aggressiveness)
-        self.stt = WhisperSTTService(model_size=settings.whisper_model_size)
-        self.tts = TTSService()
+        self.vad = VADProcessor(aggressiveness=settings.vad_aggressiveness,
+                              sample_rate=settings.sample_rate,
+                              frame_duration=settings.frame_duration)
+        self.stt = WhisperSTTService(model_size=settings.whisper_model_size, sample_rate=settings.sample_rate)
+        self.tts = TTSService(sample_rate=settings.sample_rate)
         self.agent_manager = AgentManager()
         
         # State management

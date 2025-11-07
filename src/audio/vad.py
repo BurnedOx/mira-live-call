@@ -25,8 +25,15 @@ class AudioSegment:
         return len(self.audio_data)
     
     def to_numpy(self) -> np.ndarray:
-        """Convert audio bytes to numpy array"""
-        return np.frombuffer(self.audio_data, dtype=np.float32)
+        """Convert audio bytes to numpy array (int16 to float32)"""
+        try:
+            # VAD processor works with int16 audio, convert to float32
+            audio_array = np.frombuffer(self.audio_data, dtype=np.int16)
+            # Convert int16 to float32 [-32768, 32767] -> [-1.0, 1.0]
+            return audio_array.astype(np.float32) / 32768.0
+        except Exception as e:
+            # Fallback to empty array if conversion fails
+            return np.array([], dtype=np.float32)
 
 
 class VADProcessor:
@@ -72,12 +79,18 @@ class VADProcessor:
             True if speech is detected, False otherwise
         """
         try:
-            # Validate frame size
+            # Validate frame size and handle mismatches
             expected_size = self.frame_size * 2  # 16-bit = 2 bytes per sample
-            if len(audio_frame) != expected_size:
-                self.logger.warning(f"Audio frame size mismatch: expected {expected_size}, "
-                                  f"got {len(audio_frame)}")
-                return False
+            actual_size = len(audio_frame)
+            
+            if actual_size != expected_size:
+                # Handle frame size mismatch by resampling or truncating
+                processed_frame = self._handle_frame_size_mismatch(audio_frame, expected_size)
+                if processed_frame is None:
+                    self.logger.debug(f"Audio frame size mismatch: expected {expected_size}, "
+                                    f"got {actual_size} - frame skipped")
+                    return False
+                audio_frame = processed_frame
             
             # Detect speech using WebRTC VAD
             speech_detected = self.vad.is_speech(audio_frame, self.sample_rate)
@@ -90,6 +103,51 @@ class VADProcessor:
         except Exception as e:
             self.logger.error(f"Error in speech detection: {e}")
             return False
+    
+    def _handle_frame_size_mismatch(self, audio_frame: bytes, expected_size: int) -> Optional[bytes]:
+        """
+        Handle frame size mismatch by resampling or truncating
+        
+        Args:
+            audio_frame: Original audio frame bytes
+            expected_size: Expected frame size in bytes
+            
+        Returns:
+            Processed audio frame or None if unable to process
+        """
+        actual_size = len(audio_frame)
+        
+        if actual_size == expected_size:
+            return audio_frame
+            
+        # Calculate sample counts (16-bit audio = 2 bytes per sample)
+        expected_samples = expected_size // 2
+        actual_samples = actual_size // 2
+        
+        self.logger.debug(f"Frame size mismatch: {actual_samples} samples received, "
+                         f"{expected_samples} samples expected")
+        
+        # Convert to numpy array for processing
+        try:
+            # Convert bytes to int16 array
+            audio_array = np.frombuffer(audio_frame, dtype=np.int16)
+            
+            if actual_samples > expected_samples:
+                # Truncate if frame is too large
+                processed_array = audio_array[:expected_samples]
+                self.logger.debug(f"Truncated frame from {actual_samples} to {expected_samples} samples")
+            else:
+                # Pad with zeros if frame is too small
+                padding = np.zeros(expected_samples - actual_samples, dtype=np.int16)
+                processed_array = np.concatenate([audio_array, padding])
+                self.logger.debug(f"Padded frame from {actual_samples} to {expected_samples} samples")
+            
+            # Convert back to bytes
+            return processed_array.tobytes()
+            
+        except Exception as e:
+            self.logger.error(f"Error processing frame size mismatch: {e}")
+            return None
     
     def _update_speech_state(self, speech_detected: bool):
         """Update internal speech state tracking"""

@@ -12,7 +12,7 @@ from ..utils.logger import get_logger
 class WhisperSTTService:
     """Speech-to-Text service using OpenAI Whisper V3 Large"""
     
-    def __init__(self, model_size: str = "large-v3", device: str = "cuda"):
+    def __init__(self, model_size: str = "large-v3", device: str = "cuda", sample_rate = 16000):
         """
         Initialize Whisper STT service
         
@@ -24,7 +24,7 @@ class WhisperSTTService:
         self.model_size = model_size
         self.device = device
         self.model = None
-        self.sample_rate = 16000
+        self.sample_rate = sample_rate
         
         # Supported languages from Whisper
         self.supported_languages = {
@@ -79,24 +79,51 @@ class WhisperSTTService:
             raise RuntimeError("Whisper model not initialized. Call initialize() first.")
         
         try:
-            # Convert bytes to numpy array (assuming float32 audio)
-            audio_array = np.frombuffer(audio_data, dtype=np.float32)
+            # Convert bytes to numpy array and handle format conversion
+            audio_array = self._convert_audio_format(audio_data)
             
-            # Check if audio is empty
-            if len(audio_array) == 0:
+            # Check if audio is empty or contains invalid values
+            if len(audio_array) == 0 or np.any(np.isnan(audio_array)):
+                self.logger.warning("Empty audio or NaN values detected")
                 return {
-                    "text": "", 
-                    "language": language or "en", 
+                    "text": "",
+                    "language": language or "en",
                     "confidence": 0.0,
                     "segments": [],
                     "duration": 0,
                     "words": []
                 }
             
-            # Ensure audio is at correct sample rate (16kHz)
+            # Validate audio data before processing
+            validation_result = await self.validate_audio_format(audio_data)
+            if not validation_result["valid"]:
+                self.logger.warning(f"Invalid audio format: {validation_result.get('error', 'Unknown error')}")
+                return {
+                    "text": "",
+                    "language": language or "en",
+                    "confidence": 0.0,
+                    "segments": [],
+                    "duration": 0,
+                    "words": [],
+                    "error": validation_result.get("error", "Invalid audio format")
+                }
+            
+            # Ensure audio is at correct sample rate (16kHz) and normalized
             if len(audio_array) > 0:
-                # Normalize audio to Whisper's expected range
-                audio_array = audio_array / np.max(np.abs(audio_array)) if np.max(np.abs(audio_array)) > 0 else audio_array
+                # Normalize audio to Whisper's expected range [-1, 1]
+                max_val = np.max(np.abs(audio_array))
+                if max_val > 0:
+                    audio_array = audio_array / max_val
+                else:
+                    self.logger.warning("Audio contains only silence")
+                    return {
+                        "text": "",
+                        "language": language or "en",
+                        "confidence": 0.0,
+                        "segments": [],
+                        "duration": 0,
+                        "words": []
+                    }
             
             # Transcribe using Whisper (run in thread pool to avoid blocking)
             result = await asyncio.get_event_loop().run_in_executor(
@@ -233,11 +260,28 @@ class WhisperSTTService:
             raise RuntimeError("Whisper model not initialized")
         
         try:
-            # Convert to numpy array
-            audio_array = np.frombuffer(audio_data, dtype=np.float32)
+            # Convert bytes to numpy array using the new conversion function
+            audio_array = self._convert_audio_format(audio_data)
             
-            if len(audio_array) == 0:
-                return {"language": "en", "confidence": 0.0}
+            # Check if audio is empty or contains invalid values
+            if len(audio_array) == 0 or np.any(np.isnan(audio_array)):
+                self.logger.warning("Empty audio or NaN values detected in language detection")
+                return {"language": "en", "confidence": 0.0, "supported": True}
+            
+            # Validate audio data before processing
+            validation_result = await self.validate_audio_format(audio_data)
+            if not validation_result["valid"]:
+                self.logger.warning(f"Invalid audio format for language detection: {validation_result.get('error', 'Unknown error')}")
+                return {"language": "en", "confidence": 0.0, "supported": True}
+            
+            # Ensure audio is normalized
+            if len(audio_array) > 0:
+                max_val = np.max(np.abs(audio_array))
+                if max_val > 0:
+                    audio_array = audio_array / max_val
+                else:
+                    self.logger.warning("Audio contains only silence for language detection")
+                    return {"language": "en", "confidence": 0.0, "supported": True}
             
             # Use Whisper's language detection
             result = await asyncio.get_event_loop().run_in_executor(
@@ -272,10 +316,93 @@ class WhisperSTTService:
         """Get language name from code"""
         return self.supported_languages.get(language_code, "unknown")
     
+    def _convert_audio_format(self, audio_data: bytes) -> np.ndarray:
+        """Convert audio data from various formats to float32"""
+        try:
+            # First try to interpret as float32 (expected format)
+            try:
+                audio_array = np.frombuffer(audio_data, dtype=np.float32)
+                if len(audio_array) > 0 and not np.any(np.isnan(audio_array)):
+                    return audio_array
+                elif len(audio_array) > 0:
+                    self.logger.warning("Float32 audio contains NaN values, trying other formats")
+            except:
+                pass
+            
+            # Try int16 format (common for VAD output)
+            try:
+                audio_array = np.frombuffer(audio_data, dtype=np.int16)
+                if len(audio_array) > 0:
+                    # Convert int16 to float32 [-32768, 32767] -> [-1.0, 1.0]
+                    audio_array = audio_array.astype(np.float32) / 32768.0
+                    # Check for NaN after conversion
+                    if not np.any(np.isnan(audio_array)):
+                        return audio_array
+                    else:
+                        self.logger.warning("Int16 conversion resulted in NaN values")
+            except:
+                pass
+            
+            # Try uint8 format (if audio comes from web sources)
+            try:
+                audio_array = np.frombuffer(audio_data, dtype=np.uint8)
+                if len(audio_array) > 0:
+                    # Convert uint8 to float32 [0, 255] -> [-1.0, 1.0]
+                    audio_array = (audio_array.astype(np.float32) - 128.0) / 128.0
+                    # Check for NaN after conversion
+                    if not np.any(np.isnan(audio_array)):
+                        return audio_array
+                    else:
+                        self.logger.warning("Uint8 conversion resulted in NaN values")
+            except:
+                pass
+            
+            # If all conversions fail or result in NaN, return empty array
+            self.logger.error("Failed to convert audio data to valid format without NaN values")
+            return np.array([], dtype=np.float32)
+            
+        except Exception as e:
+            self.logger.error(f"Error converting audio format: {e}")
+            return np.array([], dtype=np.float32)
+    
     async def validate_audio_format(self, audio_data: bytes) -> Dict:
         """Validate audio format and provide conversion guidance"""
         try:
-            audio_array = np.frombuffer(audio_data, dtype=np.float32)
+            # Convert audio to proper format first
+            audio_array = self._convert_audio_format(audio_data)
+            
+            if len(audio_array) == 0:
+                return {
+                    "valid": False,
+                    "error": "Empty audio array after conversion",
+                    "samples": 0,
+                    "duration_seconds": 0,
+                    "sample_rate": self.sample_rate,
+                    "format": "unknown"
+                }
+            
+            # Check for NaN values
+            if np.any(np.isnan(audio_array)):
+                return {
+                    "valid": False,
+                    "error": "Audio contains NaN values",
+                    "samples": len(audio_array),
+                    "duration_seconds": len(audio_array) / self.sample_rate,
+                    "sample_rate": self.sample_rate,
+                    "format": "invalid"
+                }
+            
+            # Check for extreme values that might cause issues
+            max_val = np.max(np.abs(audio_array))
+            if max_val > 10.0:  # Unreasonably large values
+                return {
+                    "valid": False,
+                    "error": f"Audio contains extreme values (max: {max_val})",
+                    "samples": len(audio_array),
+                    "duration_seconds": len(audio_array) / self.sample_rate,
+                    "sample_rate": self.sample_rate,
+                    "format": "invalid"
+                }
             
             return {
                 "valid": True,
@@ -283,7 +410,8 @@ class WhisperSTTService:
                 "duration_seconds": len(audio_array) / self.sample_rate,
                 "sample_rate": self.sample_rate,
                 "format": "float32",
-                "normalized": np.max(np.abs(audio_array)) <= 1.0 if len(audio_array) > 0 else True
+                "normalized": max_val <= 1.0,
+                "max_value": float(max_val)
             }
         except Exception as e:
             return {
