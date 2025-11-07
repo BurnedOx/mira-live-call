@@ -491,7 +491,10 @@
             
             try {
                 socket = io(serverUrl, {
-                    path: '/ws/socket.io'
+                    path: '/ws/socket.io/',
+                    transports: ['polling', 'websocket'],
+                    rememberUpgrade: true,
+                    secure: false
                 });
                 
                 // Fetch real agents from API

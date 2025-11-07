@@ -12,7 +12,7 @@ from ..utils.logger import get_logger
 class WhisperSTTService:
     """Speech-to-Text service using OpenAI Whisper V3 Large"""
     
-    def __init__(self, model_size: str = "large-v3", device: str = "auto"):
+    def __init__(self, model_size: str = "large-v3", device: str = "cuda"):
         """
         Initialize Whisper STT service
         

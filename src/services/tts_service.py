@@ -15,7 +15,7 @@ from ..utils.logger import get_logger
 class TTSService:
     """Text-to-Speech service using sesame/csm-1b model with sample audio references"""
     
-    def __init__(self, model_name: str = "sesame/csm-1b", device: str = "auto"):
+    def __init__(self, model_name: str = "sesame/csm-1b", device: str = "cuda"):
         """
         Initialize TTS service
         

@@ -103,3 +103,7 @@ htmlcov/
 
 # Profiling
 profile.txt
+
+# SSL
+key.pem
+cert.pem

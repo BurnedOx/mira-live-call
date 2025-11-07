@@ -206,6 +206,8 @@ class Application:
             app=app,
             host="0.0.0.0",
             port=settings.websocket_port,
+            ssl_keyfile="key.pem",
+            ssl_certfile="cert.pem",
             log_level="info",
             access_log=True,
             reload=settings.debug  # Auto-reload in development
