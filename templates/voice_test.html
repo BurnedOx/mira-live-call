@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Voice Calling Test - Live Call Support System</title>
-    <script src="https://cdn.socket.io/4.5.0/socket.io.min.js"></script>
     <style>
         * {
             margin: 0;
@@ -488,39 +487,64 @@
         // Connect to WebSocket server
         function connect() {
             const serverUrl = document.getElementById('serverUrl').value;
+            const wsUrl = serverUrl.replace('http', 'ws') + '/ws/audio';
             
             try {
-                socket = io(serverUrl, {
-                    path: '/ws/socket.io/',
-                    transports: ['polling', 'websocket'],
-                    rememberUpgrade: true,
-                    secure: false
-                });
+                socket = new WebSocket(wsUrl);
                 
-                // Fetch real agents from API
-                fetchAgents();
-                
-                socket.on('connect', () => {
+                socket.onopen = () => {
                     isConnected = true;
                     updateStatus('connected', 'Connected to server');
                     document.getElementById('connectBtn').disabled = true;
                     document.getElementById('disconnectBtn').disabled = false;
                     document.getElementById('startCallBtn').disabled = !selectedAgentId;
+                    
+                    // Send connection message
+                    socket.send(JSON.stringify({
+                        type: 'connection_ack'
+                    }));
+                    
+                    // Fetch real agents from API
+                    fetchAgents();
+                    
                     log('WebSocket connection established', 'success');
-                });
+                };
                 
-                socket.on('disconnect', () => {
+                socket.onclose = () => {
                     isConnected = false;
                     updateStatus('disconnected', 'Disconnected from server');
                     resetCallState();
-                    log('WebSocket connection lost', 'warning');
-                });
+                    log('WebSocket connection closed', 'warning');
+                };
                 
-                socket.on('connection_ack', (data) => {
+                socket.onerror = (error) => {
+                    log(`WebSocket error: ${error}`, 'error');
+                };
+                
+                socket.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        handleWebSocketMessage(data);
+                    } catch (error) {
+                        log(`Error parsing WebSocket message: ${error.message}`, 'error');
+                    }
+                };
+                
+            } catch (error) {
+                log(`Connection error: ${error.message}`, 'error');
+            }
+        }
+        
+        // Handle WebSocket messages
+        function handleWebSocketMessage(data) {
+            const messageType = data.type;
+            
+            switch (messageType) {
+                case 'connection_ack':
                     log('Connection acknowledged by server', 'info');
-                });
-                
-                socket.on('call_started', (data) => {
+                    break;
+                    
+                case 'call_started':
                     currentCallId = data.call_id;
                     callStartTime = Date.now();
                     isInCall = true;
@@ -532,34 +556,34 @@
                     document.getElementById('callInfo').style.display = 'block';
                     startAudioCapture();
                     log(`Call started: ${data.call_id}`, 'success');
-                });
-                
-                socket.on('call_ended', (data) => {
+                    break;
+                    
+                case 'call_ended':
                     resetCallState();
                     log(`Call ended: ${data.reason}`, 'info');
-                });
-                
-                socket.on('audio_response', (data) => {
+                    break;
+                    
+                case 'audio_response':
                     playAudioResponse(data.audio);
                     updateOutputVisualization();
                     log('Received audio response', 'info');
-                });
-                
-                socket.on('agent_changed', (data) => {
+                    break;
+                    
+                case 'agent_changed':
                     log(`Agent changed from ${data.old_agent_id} to ${data.new_agent_id}`, 'info');
-                });
-                
-                socket.on('error', (data) => {
+                    break;
+                    
+                case 'error':
                     log(`Error: ${data.message} (Code: ${data.code})`, 'error');
-                });
-                
-                socket.on('audio_ack', (data) => {
+                    break;
+                    
+                case 'audio_ack':
                     audioChunksSent++;
                     updateCallStats();
-                });
-                
-            } catch (error) {
-                log(`Connection error: ${error.message}`, 'error');
+                    break;
+                    
+                default:
+                    log(`Unknown message type: ${messageType}`, 'warning');
             }
         }
         
@@ -569,7 +593,7 @@
                 if (isInCall) {
                     endCall();
                 }
-                socket.disconnect();
+                socket.close();
                 socket = null;
             }
             resetCallState();
@@ -585,19 +609,21 @@
             
             const language = document.getElementById('languageSelect').value;
             
-            socket.emit('start_call', {
+            socket.send(JSON.stringify({
+                type: 'start_call',
                 agent_id: selectedAgentId,
                 language: language
-            });
+            }));
         }
         
         // End the current call
         function endCall() {
             if (!socket || !isInCall) return;
             
-            socket.emit('end_call', {
+            socket.send(JSON.stringify({
+                type: 'end_call',
                 reason: 'user_ended'
-            });
+            }));
             resetCallState();
         }
         
@@ -621,13 +647,13 @@
         async function startAudioCapture() {
             try {
                 audioContext = new (window.AudioContext || window.webkitAudioContext)();
-                const stream = await navigator.mediaDevices.getUserMedia({ 
+                const stream = await navigator.mediaDevices.getUserMedia({
                     audio: {
                         sampleRate: 16000,
                         channelCount: 1,
                         echoCancellation: true,
                         noiseSuppression: true
-                    } 
+                    }
                 });
                 
                 microphone = audioContext.createMediaStreamSource(stream);
@@ -644,10 +670,11 @@
                     
                     try {
                         // Send audio to server
-                        socket.emit('audio_stream', {
+                        socket.send(JSON.stringify({
+                            type: 'audio_stream',
                             audio: arrayBufferToBase64(audioData),
                             timestamp: Date.now()
-                        });
+                        }));
                         
                         updateInputVisualization(inputData);
                     } catch (error) {

@@ -352,11 +352,16 @@ async def get_system_metrics():
     """Get system-wide metrics"""
     agent_stats = await agent_manager.get_agent_statistics()
     
+    # Get WebSocket connection stats
+    from src.audio.websocket_handler import websocket_manager
+    ws_stats = await websocket_manager.get_connection_stats()
+    
     return {
         "timestamp": datetime.now().isoformat(),
         "agent_statistics": agent_stats,
         "system_metrics": {
-            "active_connections": 0,  # Would come from Socket.IO handler
+            "active_connections": ws_stats.get("total_connections", 0),
+            "active_calls": ws_stats.get("active_calls", 0),
             "total_calls_processed": agent_stats.get("total_calls", 0),
             "average_response_time": agent_stats.get("average_response_time", 0),
             "system_uptime": "0s"  # Would be calculated from startup time

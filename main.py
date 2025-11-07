@@ -1,5 +1,5 @@
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
@@ -7,15 +7,15 @@ import asyncio
 import signal
 import sys
 from typing import Dict, Any
+import uuid
 
 from src.core.config import settings, get_settings
 from src.utils.logger import setup_logging, get_logger
 from src.api.routes import router as api_router
-from src.audio.socket_handler import SocketAudioHandler, create_socket_app
+from src.audio.websocket_handler import websocket_manager, websocket_endpoint
 
 
 # Global instances
-socket_handler = None
 logger = get_logger(__name__)
 
 
@@ -26,10 +26,8 @@ async def lifespan(app: FastAPI):
     logger.info("Starting Live Call Support System")
     
     try:
-        # Initialize Socket.IO handler
-        global socket_handler
-        socket_handler = SocketAudioHandler()
-        await socket_handler.initialize()
+        # Initialize WebSocket handler
+        await websocket_manager.initialize()
         
         logger.info("All services initialized successfully")
         yield
@@ -41,8 +39,7 @@ async def lifespan(app: FastAPI):
     finally:
         # Shutdown
         logger.info("Shutting down Live Call Support System")
-        if socket_handler:
-            await socket_handler.shutdown()
+        await websocket_manager.shutdown()
 
 
 # Create FastAPI application
@@ -67,9 +64,12 @@ app.add_middleware(
 # Include API routes
 app.include_router(api_router)
 
-# Include Socket.IO application
-socket_app = create_socket_app()
-app.mount("/ws", socket_app)
+# WebSocket endpoint for audio streaming
+@app.websocket("/ws/audio")
+async def websocket_audio(websocket: WebSocket):
+    """WebSocket endpoint for real-time audio streaming"""
+    client_id = str(uuid.uuid4())
+    await websocket_endpoint(websocket, client_id)
 
 
 # Global exception handlers
